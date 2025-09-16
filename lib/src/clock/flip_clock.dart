@@ -17,6 +17,8 @@ class FlipClock extends StatelessWidget {
   /// Parameters define clock digits and flip panel appearance.
   /// - flipDirection defaults to AxisDirection.down.
   /// - flipCurve defaults to FlipWidget.bounceFastFlip when direction is down, to FlipWidget.defaultFlip otherwise
+  /// - is24HourFormat defaults to true (24-hour format). Set to false for 12-hour format.
+  /// - showAmPm defaults to false. Set to true to show AM/PM indicator when using 12-hour format.
   /// - digitColor and separatorColor defaults to colorScheme.onPrimary.
   /// - backgroundColor defauts to colorScheme.primary.
   /// - separatorWidth defaults to width / 3.
@@ -37,6 +39,8 @@ class FlipClock extends StatelessWidget {
     required double height,
     AxisDirection flipDirection = AxisDirection.down,
     this.showSeconds = true,
+    this.is24HourFormat = true,
+    this.showAmPm = false,
     Curve? flipCurve,
     Color? digitColor,
     Color? backgroundColor,
@@ -86,6 +90,14 @@ class FlipClock extends StatelessWidget {
 
   final bool showSeconds;
 
+  /// Whether to display time in 24-hour format (true) or 12-hour format (false).
+  /// Defaults to true for backward compatibility.
+  final bool is24HourFormat;
+
+  /// Whether to show AM/PM indicator when using 12-hour format.
+  /// Only has effect when is24HourFormat is false. Defaults to false.
+  final bool showAmPm;
+
   @override
   Widget build(BuildContext context) {
     final initValue = DateTime.now();
@@ -105,16 +117,61 @@ class FlipClock extends StatelessWidget {
           _displayBuilder.buildSeparator(context),
           _buildSecondDisplay(timeStream, initValue),
         ],
+        if (!is24HourFormat && showAmPm) ...[
+          const SizedBox(width: 8.0),
+          _buildAmPmDisplay(timeStream, initValue),
+        ],
       ],
     );
   }
 
   Widget _buildHourDisplay(Stream<DateTime> timeStream, DateTime initValue) =>
-      _displayBuilder.buildTimePartDisplay(timeStream.map((time) => time.hour), initValue.hour);
+      _displayBuilder.buildTimePartDisplay(
+          timeStream.map((time) => is24HourFormat ? time.hour : _convertTo12Hour(time.hour)), 
+          is24HourFormat ? initValue.hour : _convertTo12Hour(initValue.hour));
 
   Widget _buildMinuteDisplay(Stream<DateTime> timeStream, DateTime initValue) =>
       _displayBuilder.buildTimePartDisplay(timeStream.map((time) => time.minute), initValue.minute);
 
   Widget _buildSecondDisplay(Stream<DateTime> timeStream, DateTime initValue) =>
       _displayBuilder.buildTimePartDisplay(timeStream.map((time) => time.second), initValue.second);
+
+  Widget _buildAmPmDisplay(Stream<DateTime> timeStream, DateTime initValue) {
+    return StreamBuilder<DateTime>(
+      stream: timeStream,
+      initialData: initValue,
+      builder: (context, snapshot) {
+        final time = snapshot.data ?? initValue;
+        final isAm = time.hour < 12;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+          decoration: BoxDecoration(
+            color: _displayBuilder.backgroundColor ?? Theme.of(context).colorScheme.primary,
+            borderRadius: BorderRadius.circular(4.0),
+            border: _displayBuilder.showBorder
+                ? Border.all(
+                    color: _displayBuilder.borderColor ?? Theme.of(context).colorScheme.onPrimary,
+                    width: _displayBuilder.borderWidth ?? 1.0,
+                  )
+                : null,
+          ),
+          child: Text(
+            isAm ? 'AM' : 'PM',
+            style: TextStyle(
+              fontSize: _displayBuilder.digitSize * 0.4,
+              fontWeight: FontWeight.bold,
+              color: _displayBuilder.digitColor ?? Theme.of(context).colorScheme.onPrimary,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Converts 24-hour format (0-23) to 12-hour format (1-12).
+  int _convertTo12Hour(int hour24) {
+    if (hour24 == 0) return 12; // 12 AM
+    if (hour24 <= 12) return hour24; // 1 AM - 12 PM
+    return hour24 - 12; // 1 PM - 11 PM
+  }
 }
